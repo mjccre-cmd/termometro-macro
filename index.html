@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Termómetro Macro Completo — Actualización Mensual</title>
+  <style>
+    :root {
+      --bg: #0f1c2e; --card: #16263d; --border: #273c5c;
+      --text: #eef3f9; --muted: #9cb0c9;
+      --green: #22c55e; --amber: #eab308; --red: #ef4444; --blue: #3b82f6;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+    .wrap { max-width: 1380px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); font-size: 0.88rem; }
+    .controls, .tabs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select, input { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; font-size: 0.88rem; }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary, button.active { background: var(--blue); border-color: #60a5fa; }
+    .tabs { margin-bottom: 16px; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 18px; }
+    .hero { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: center; }
+    @media (max-width: 860px) { .hero { grid-template-columns: 1fr; } }
+    .hero-score { text-align: center; }
+    .hero-num { font-size: 2.8rem; font-weight: 800; line-height: 1.1; }
+    .bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin: 12px 0 6px; background: #0c1522; }
+    .counts { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+    .card { background: #0f1c2e; border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
+    .val { font-size: 1.4rem; font-weight: 800; margin-top: -8px; }
+    .status { font-size: 0.8rem; margin-top: 4px; display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; }
+    .table-wrap { overflow-x: auto; }
+    .pill { padding: 2px 8px; border-radius: 999px; font-size: 0.76rem; font-weight: 700; }
+    .p-exp { background: rgba(34,197,94,.18); color: #86efac; }
+    .p-enf { background: rgba(234,179,8,.18); color: #fde047; }
+    .p-con { background: rgba(239,68,68,.18); color: #fca5a5; }
+    .pos { color: #4ade80; }
+    .neg { color: #f87171; }
+    .range-row { display: grid; grid-template-columns: 150px 1fr 82px; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+    .track { position: relative; height: 8px; background: #0c1522; border-radius: 999px; }
+    .marker { position: absolute; top: -4px; width: 4px; height: 16px; background: #eef3f9; border-radius: 2px; transform: translateX(-50%); }
+    .editor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-top: 12px; }
+    .field { background: #0f1c2e; border: 1px solid var(--border); border-radius: 10px; padding: 9px; }
+    .field label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 5px; }
+    .field-row { display: flex; gap: 6px; }
+    .field-row input { width: 100%; }
+    .hidden { display: none; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .kpi { background: #0f1c2e; border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .kpi-v { font-size: 1.45rem; font-weight: 800; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Termómetro Macro Completo</h1>
+      <div class="sub">16 indicadores · Semáforo por países · Amplitud 200d &amp; Rango 52 semanas (histórico local + JSON mensual)</div>
+    </div>
+    <div class="controls">
+      <select id="monthSelect"></select>
+      <button class="primary" id="newMonthBtn">+ Nuevo mes</button>
+      <button id="saveBtn">Guardar mes</button>
+      <button id="exportJsonBtn">Exportar JSON</button>
+      <button id="exportCsvBtn">Exportar CSV</button>
+      <label style="cursor:pointer;">
+        <input type="file" id="importFile" accept=".json" hidden />
+        <span style="display:inline-block;padding:7px 11px;border:1px solid var(--border);border-radius:8px;background:var(--card);font-size:0.88rem;">Importar JSON</span>
+      </label>
+    </div>
+  </header>
+
+  <div class="tabs">
+    <button class="active" data-tab="tab-term">1. Termómetro (16)</button>
+    <button data-tab="tab-paises">2. Semáforo por países</button>
+    <button data-tab="tab-mercados">3. Amplitud &amp; Rango 52s</button>
+    <button data-tab="tab-edit">4. Editar datos del mes</button>
+  </div>
+
+  <section id="tab-term">
+    <div class="panel hero">
+      <div class="hero-score">
+        <div class="sub">Termómetro general</div>
+        <svg id="heroGauge" viewBox="0 0 180 95" width="230"></svg>
+        <div class="hero-num" id="heroScore">--</div>
+        <div id="heroLabel" style="font-weight:700;">--</div>
+        <div class="bar">
+          <div id="barRed" style="background:var(--red);"></div>
+          <div id="barAmber" style="background:var(--amber);"></div>
+          <div id="barGreen" style="background:var(--green);"></div>
+        </div>
+        <div class="counts" id="countsText"></div>
+      </div>
+      <div>
+        <div class="sub" style="margin-bottom:8px;">Evolución mensual del Termómetro general</div>
+        <svg id="historyChart" viewBox="0 0 800 210" style="width:100%;height:210px;background:#0f1c2e;border-radius:12px;border:1px solid var(--border);"></svg>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="grid" id="cardsGrid"></div>
+    </div>
+  </section>
+
+  <section id="tab-paises" class="hidden">
+    <div class="panel">
+      <div class="kpis" id="phaseKpis"></div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>País</th><th>Fase</th><th>Ciclo</th><th>Inflación</th><th>Paro (Δ1a)</th>
+              <th>PIB 1a</th><th>Tipo of.</th><th>Tipo real</th><th>Bono 10a</th><th>Bolsa 1a</th>
+            </tr>
+          </thead>
+          <tbody id="countriesBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-mercados" class="hidden">
+    <div class="panel">
+      <h2 style="margin:0 0 12px;font-size:1.05rem;">Acciones por encima de su media de 200 días</h2>
+      <div class="kpis" id="breadthKpis"></div>
+    </div>
+    <div class="panel">
+      <h2 style="margin:0 0 6px;font-size:1.05rem;">Dónde están en su rango del año (52 semanas)</h2>
+      <div class="sub" style="margin-bottom:10px;">Posición relativa en el rango anual y variación a 12 meses.</div>
+      <div id="rangesList"></div>
+    </div>
+  </section>
+
+  <section id="tab-edit" class="hidden">
+    <div class="panel">
+      <h2 style="margin:0 0 6px;font-size:1.05rem;">Edición rápida de los 16 indicadores</h2>
+      <div class="editor-grid" id="editorGrid"></div>
+    </div>
+    <div class="panel">
+      <h2 style="margin:0 0 6px;font-size:1.05rem;">Edición rápida de países (fase, ciclo, inflación, bolsa 1a)</h2>
+      <div class="editor-grid" id="countriesEditor"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const STORAGE_KEY = "criterio_compuesto_completo_v1";
+
+const INDICATORS = [
+  { id: "animo_bolsa", name: "Ánimo de la bolsa", unit: "", dir: "high" },
+  { id: "animo_cripto", name: "Ánimo de las cripto", unit: "", dir: "high" },
+  { id: "vix", name: "Volatilidad (VIX)", unit: "", dir: "low" },
+  { id: "vol_bonos", name: "Volatilidad de bonos", unit: "", dir: "low" },
+  { id: "credito_eeuu", name: "Crédito EE. UU.", unit: "", dir: "low" },
+  { id: "credito_eu", name: "Crédito Europa", unit: "", dir: "low" },
+  { id: "fin_eeuu", name: "Financiarse, EE. UU.", unit: "", dir: "low" },
+  { id: "acciones_alza", name: "Acciones al alza", unit: " %", dir: "high" },
+  { id: "ciclo_g7", name: "Ciclo del G7", unit: "", dir: "high" },
+  { id: "curva_10_3", name: "Curva 10a – 3m", unit: "", dir: "high" },
+  { id: "riesgo_recesion", name: "Riesgo de recesión", unit: "", dir: "low" },
+  { id: "pib_eeuu", name: "PIB EE. UU. ahora", unit: " %", dir: "high" },
+  { id: "paro_eeuu", name: "Paro semanal EE. UU.", unit: " k", dir: "low" },
+  { id: "confianza_eeuu", name: "Confianza EE. UU.", unit: "", dir: "high" },
+  { id: "inflacion_eeuu", name: "Inflación EE. UU.", unit: " %", dir: "low" },
+  { id: "inflacion_eu", name: "Inflación zona euro", unit: " %", dir: "low" }
+];
+
+const COUNTRIES_SEED = [
+  ["EE. UU.", "exp", 100.8, 3.7, "4,0% (-0,5)", "+2,3%", "4,13%", "+0,4%", "4,97%", "+7,6%"],
+  ["Zona euro", "exp", 100.6, 3.6, "6,6% (+0,3)", "+1,3%", "2,75%", "-0,9%", "-", "+8,8%"],
+  ["España", "con", 99.4, 4.1, "10,3% (+0,1)", "+2,7%", "2,75%", "-1,3%", "3,89%", "+13,6%"],
+  ["Alemania", "exp", 101.1, 2.7, "4,1% (+0,3)", "+1,1%", "2,75%", "+0,1%", "3,30%", "+8,0%"],
+  ["Francia", "exp", 100.8, 3.1, "8,3% (+0,3)", "-0,2%", "2,75%", "-0,4%", "4,82%", "+3,3%"],
+  ["Italia", "con", 99.6, 5.6, "6,5% (+0,8)", "+0,9%", "2,75%", "-2,8%", "4,68%", "+15,2%"],
+  ["Reino Unido", "exp", 101.2, 3.6, "4,6% (-0,4)", "+1,9%", "4,00%", "+0,4%", "5,20%", "+10,9%"],
+  ["Japón", "enf", 100.1, 2.6, "2,4% (-0,2)", "+1,2%", "1,50%", "-1,1%", "2,64%", "+19,2%"],
+  ["China", "con", 96.5, 0.6, "-", "-", "3,00%", "+2,4%", "-", "-10,3%"],
+  ["India", "exp", 102.1, 6.1, "-", "+7,9%", "5,50%", "-0,6%", "7,28%", "-2,6%"],
+  ["Corea del Sur", "enf", 101.3, 2.7, "2,5% (-0,2)", "+3,5%", "3,25%", "+0,5%", "3,90%", "+24,3%"],
+  ["Australia", "con", 100.0, 3.9, "4,9% (+0,6)", "+1,9%", "4,85%", "+0,9%", "4,99%", "+3,5%"],
+  ["Brasil", "enf", 102.1, 4.8, "-", "-", "13,75%", "+8,9%", "-", "+4,0%"],
+  ["México", "enf", 102.2, 3.9, "-", "-", "6,25%", "+2,4%", "-", "+8,4%"],
+  ["Canadá", "exp", 101.5, 2.4, "-", "-", "2,75%", "+0,4%", "-", "+11,2%"],
+  ["Turquía", "exp", 101.0, 30.1, "-", "-", "36,00%", "+5,9%", "-", "-0,7%"],
+  ["Indonesia", "con", 98.4, 3.0, "-", "-", "6,25%", "+3,2%", "-", "-40,0%"]
+];
+
+const RANGES_SEED = [
+  ["Oro", 0.35, -16.0], ["Cobre", 0.62, -0.6], ["Petróleo Brent", 0.90, 46.6],
+  ["Gas EE. UU.", 0.25, -26.5], ["Trigo", 0.55, 7.3], ["Dólar (índice)", 0.72, 8.2],
+  ["Plata", 0.22, -38.3], ["Bitcoin", 0.12, -43.2], ["Bolsa mundial", 0.80, 6.7],
+  ["Bonos EE. UU.", 0.45, -9.5]
+];
+
+const SEED = {
+  "2026-12": {
+    items: {
+      animo_bolsa: { val: 54, color: "amber", label: "Neutral", score: 54 },
+      animo_cripto: { val: 16, color: "red", label: "Miedo extremo", score: 16 },
+      vix: { val: 14.82, color: "green", label: "Calma", score: 85 },
+      vol_bonos: { val: 82.73, color: "green", label: "Calma", score: 82 },
+      credito_eeuu: { val: 3.6, color: "green", label: "Baja", score: 78 },
+      credito_eu: { val: 3.5, color: "green", label: "Baja", score: 80 },
+      fin_eeuu: { val: -0.44, color: "green", label: "Holgadas", score: 86 },
+      acciones_alza: { val: 58, color: "amber", label: "La mitad", score: 58 },
+      ciclo_g7: { val: 100.82, color: "green", label: "Bueno", score: 76 },
+      curva_10_3: { val: 0.58, color: "amber", label: "Plana", score: 56 },
+      riesgo_recesion: { val: -0.03, color: "green", label: "Muy bajo", score: 88 },
+      pib_eeuu: { val: 0.8, color: "amber", label: "Débil", score: 42 },
+      paro_eeuu: { val: 181, color: "green", label: "Muy bajo", score: 86 },
+      confianza_eeuu: { val: 56.4, color: "red", label: "Baja", score: 34 },
+      inflacion_eeuu: { val: 3.7, color: "red", label: "Alta", score: 24 },
+      inflacion_eu: { val: 3.7, color: "red", label: "Alta", score: 25 }
+    },
+    countries: COUNTRIES_SEED,
+    breadth: { us: 58, eu: 67, asia: 49, exp: 47.1, con: 29.4, enf: 23.5 },
+    ranges: RANGES_SEED
+  }
+};
+
+function loadStore() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return structuredClone(SEED);
+    const p = JSON.parse(raw);
+    return Object.keys(p).length ? p : structuredClone(SEED);
+  } catch { return structuredClone(SEED); }
+}
+
+let store = loadStore();
+let months = Object.keys(store).sort();
+let curMonth = months[months.length - 1];
+const saveStore = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+
+function gaugeSVG(score, color) {
+  const c = Math.max(0, Math.min(100, Number(score ?? 50)));
+  const angle = -90 + (c / 100) * 180;
+  const stroke = color === "green" ? "#22c55e" : color === "amber" ? "#eab308" : "#ef4444";
+  return `
+    <svg viewBox="0 0 180 95" width="100%">
+      <path d="M 18 82 A 72 72 0 0 1 162 82" fill="none" stroke="#273c5c" stroke-width="12" stroke-linecap="round"/>
+      <path d="M 18 82 A 72 72 0 0 1 162 82" fill="none" stroke="${stroke}" stroke-width="12" stroke-linecap="round"
+            stroke-dasharray="${(c / 100) * 226} 226" opacity="0.6"/>
+      <g transform="translate(90,82) rotate(${angle})">
+        <line x1="0" y1="0" x2="0" y2="-58" stroke="#eef3f9" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="0" cy="0" r="5" fill="#eef3f9"/>
+      </g>
+    </svg>`;
+}
+
+function render() {
+  months = Object.keys(store).sort();
+  if (!store[curMonth]) curMonth = months[months.length - 1];
+  document.getElementById("monthSelect").innerHTML = months.map(m => `<option value="${m}" ${m === curMonth ? "selected" : ""}>${m}</option>`).join("");
+
+  const d = store[curMonth];
+  let red = 0, amber = 0, green = 0, sum = 0;
+
+  document.getElementById("cardsGrid").innerHTML = INDICATORS.map(ind => {
+    const it = d.items[ind.id] || { val: 0, color: "amber", label: "—", score: 50 };
+    if (it.color === "red") red++; else if (it.color === "green") green++; else amber++;
+    sum += Number(it.score ?? 50);
+    const dot = it.color === "green" ? "#22c55e" : it.color === "amber" ? "#eab308" : "#ef4444";
+    return `<div class="card"><div style="font-weight:700;font-size:.9rem;">${ind.name}</div>${gaugeSVG(it.score, it.color)}<div class="val">${it.val}${ind.unit}</div><div class="status"><span class="dot" style="background:${dot}"></span>${it.label}</div></div>`;
+  }).join("");
+
+  const avg = Math.round(sum / INDICATORS.length);
+  const tot = red + amber + green || 1;
+  document.getElementById("heroScore").textContent = avg;
+  document.getElementById("heroLabel").textContent = avg >= 60 ? "Favorable" : avg <= 40 ? "Tenso" : "Mixto";
+  document.getElementById("heroGauge").innerHTML = gaugeSVG(avg, avg >= 60 ? "green" : avg <= 40 ? "red" : "amber").replace(/<svg[^>]*>|<\/svg>/g, "");
+  document.getElementById("barRed").style.width = `${(red / tot) * 100}%`;
+  document.getElementById("barAmber").style.width = `${(amber / tot) * 100}%`;
+  document.getElementById("barGreen").style.width = `${(green / tot) * 100}%`;
+  document.getElementById("countsText").textContent = `${red} en rojo · ${amber} en ámbar · ${green} en verde`;
+
+  renderChart();
+  renderCountries(d);
+  renderMarkets(d);
+  renderEditors(d);
+}
+
+function renderChart() {
+  const svg = document.getElementById("historyChart");
+  const pts = months.map(m => {
+    const items = store[m].items;
+    const avg = INDICATORS.reduce((a, ind) => a + Number(items[ind.id]?.score ?? 50), 0) / INDICATORS.length;
+    return { m, avg };
+  });
+  if (pts.length === 1) {
+    svg.innerHTML = `<text x="400" y="110" text-anchor="middle" fill="#9cb0c9" font-size="14">${pts[0].m}: ${pts[0].avg.toFixed(1)} (crea más meses para ver evolución)</text>`;
+    return;
+  }
+  const ox = 45, oy = 25, w = 720, h = 150;
+  const coords = pts.map((p, i) => ({ ...p, x: ox + (i / (pts.length - 1)) * w, y: oy + (1 - p.avg / 100) * h }));
+  svg.innerHTML = `
+    <line x1="${ox}" y1="${oy + h/2}" x2="${ox+w}" y2="${oy + h/2}" stroke="#273c5c" stroke-dasharray="4 4"/>
+    <polyline fill="none" stroke="#60a5fa" stroke-width="3" points="${coords.map(c=>`${c.x},${c.y}`).join(" ")}"/>
+    ${coords.map(c => `<circle cx="${c.x}" cy="${c.y}" r="4.5" fill="#eef3f9"/><text x="${c.x}" y="${oy+h+22}" text-anchor="middle" fill="#9cb0c9" font-size="11">${c.m}</text>`).join("")}
+  `;
+}
+
+function renderCountries(d) {
+  const cs = d.countries || COUNTRIES_SEED;
+  const exp = cs.filter(r => r[1] === "exp").length;
+  const enf = cs.filter(r => r[1] === "enf").length;
+  const con = cs.filter(r => r[1] === "con").length;
+  document.getElementById("phaseKpis").innerHTML = `
+    <div class="kpi"><div class="sub">En expansión</div><div class="kpi-v pos">${exp} / ${cs.length}</div></div>
+    <div class="kpi"><div class="sub">Se enfrían</div><div class="kpi-v" style="color:#fde047">${enf} / ${cs.length}</div></div>
+    <div class="kpi"><div class="sub">Se contraen</div><div class="kpi-v neg">${con} / ${cs.length}</div></div>
+  `;
+  document.getElementById("countriesBody").innerHTML = cs.map(r => {
+    const cls = r[1] === "exp" ? "p-exp" : r[1] === "enf" ? "p-enf" : "p-con";
+    const lbl = r[1] === "exp" ? "Expansión" : r[1] === "enf" ? "Se enfría" : "Se contrae";
+    const retCls = String(r[9]).startsWith("-") ? "neg" : "pos";
+    return `<tr><td><strong>${r[0]}</strong></td><td><span class="pill ${cls}">${lbl}</span></td><td>${r[2]}</td><td>${r[3]}%</td><td>${r[4]}</td><td>${r[5]}</td><td>${r[6]}</td><td>${r[7]}</td><td>${r[8]}</td><td class="${retCls}">${r[9]}</td></tr>`;
+  }).join("");
+}
+
+function renderMarkets(d) {
+  const b = d.breadth || { us: 58, eu: 67, asia: 49, exp: 47.1, con: 29.4, enf: 23.5 };
+  document.getElementById("breadthKpis").innerHTML = `
+    <div class="kpi"><div class="sub">EE. UU. &gt; MM200</div><div class="kpi-v">${b.us}%</div></div>
+    <div class="kpi"><div class="sub">Europa &gt; MM200</div><div class="kpi-v">${b.eu}%</div></div>
+    <div class="kpi"><div class="sub">Asia &gt; MM200</div><div class="kpi-v">${b.asia}%</div></div>
+    <div class="kpi"><div class="sub">Economías en expansión</div><div class="kpi-v pos">${b.exp}%</div></div>
+  `;
+  const rs = d.ranges || RANGES_SEED;
+  document.getElementById("rangesList").innerHTML = rs.map(([name, pos, chg]) => {
+    const pct = Math.max(0, Math.min(100, Number(pos) * 100));
+    const cls = Number(chg) >= 0 ? "pos" : "neg";
+    const sign = Number(chg) > 0 ? "+" : "";
+    return `<div class="range-row"><div><strong>${name}</strong></div><div class="track"><div class="marker" style="left:${pct}%"></div></div><div class="${cls}" style="text-align:right;font-weight:700;">${sign}${chg}%</div></div>`;
+  }).join("");
+}
+
+function renderEditors(d) {
+  document.getElementById("editorGrid").innerHTML = INDICATORS.map(ind => {
+    const it = d.items[ind.id] || { val: 0, color: "amber", label: "", score: 50 };
+    return `<div class="field"><label>${ind.name}</label><div class="field-row"><input type="number" step="any" data-ind="${ind.id}" data-k="val" value="${it.val}"/><input type="number" min="0" max="100" data-ind="${ind.id}" data-k="score" value="${it.score ?? 50}" style="max-width:70px;"/><select data-ind="${ind.id}" data-k="color" style="max-width:92px;"><option value="green" ${it.color==="green"?"selected":""}>Verde</option><option value="amber" ${it.color==="amber"?"selected":""}>Ámbar</option><option value="red" ${it.color==="red"?"selected":""}>Rojo</option></select></div><input type="text" data-ind="${ind.id}" data-k="label" value="${it.label||""}" style="width:100%;margin-top:5px;"/></div>`;
+  }).join("");
+
+  const cs = d.countries || COUNTRIES_SEED;
+  document.getElementById("countriesEditor").innerHTML = cs.map((r, i) => `
+    <div class="field">
+      <label>${r[0]}</label>
+      <div class="field-row">
+        <select data-ci="${i}" data-ck="1"><option value="exp" ${r[1]==="exp"?"selected":""}>Expansión</option><option value="enf" ${r[1]==="enf"?"selected":""}>Se enfría</option><option value="con" ${r[1]==="con"?"selected":""}>Se contrae</option></select>
+        <input type="number" step="any" data-ci="${i}" data-ck="2" value="${r[2]}" title="Ciclo"/>
+        <input type="number" step="any" data-ci="${i}" data-ck="3" value="${r[3]}" title="Inflación"/>
+        <input type="text" data-ci="${i}" data-ck="9" value="${r[9]}" title="Bolsa 1a"/>
+      </div>
+    </div>`).join("");
+}
+
+document.querySelectorAll(".tabs button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    ["tab-term","tab-paises","tab-mercados","tab-edit"].forEach(id => document.getElementById(id).classList.toggle("hidden", id !== btn.dataset.tab));
+  });
+});
+
+document.getElementById("monthSelect").addEventListener("change", e => { curMonth = e.target.value; render(); });
+document.getElementById("newMonthBtn").addEventListener("click", () => {
+  const m = prompt("Nuevo mes (YYYY-MM):", "2027-01");
+  if (!m || !/^\d{4}-\d{2}$/.test(m)) return;
+  store[m] = structuredClone(store[curMonth]);
+  curMonth = m;
+  saveStore();
+  render();
+});
+
+document.getElementById("saveBtn").addEventListener("click", () => {
+  const target = store[curMonth];
+  document.querySelectorAll("#editorGrid [data-ind]").forEach(el => {
+    const id = el.dataset.ind, k = el.dataset.k;
+    target.items[id] = target.items[id] || {};
+    target.items[id][k] = (k === "val" || k === "score") ? Number(el.value) : el.value;
+  });
+  target.countries = target.countries || structuredClone(COUNTRIES_SEED);
+  document.querySelectorAll("#countriesEditor [data-ci]").forEach(el => {
+    const i = Number(el.dataset.ci), k = Number(el.dataset.ck);
+    target.countries[i][k] = k === 2 || k === 3 ? Number(el.value) : el.value;
+  });
+  saveStore();
+  render();
+  alert(`Guardado ${curMonth}`);
+});
+
+document.getElementById("exportJsonBtn").addEventListener("click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(store, null, 2)], { type: "application/json" }));
+  a.download = "termometro-completo.json";
+  a.click();
+});
+
+document.getElementById("exportCsvBtn").addEventListener("click", () => {
+  const rows = ["mes,indicador,valor,score,color,etiqueta"];
+  for (const m of months) for (const ind of INDICATORS) {
+    const it = store[m].items[ind.id] || {};
+    rows.push(`${m},"${ind.name}",${it.val??""},${it.score??""},${it.color??""},"${it.label??""}"`);
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8;" }));
+  a.download = "termometro-indicadores.csv";
+  a.click();
+});
+
+document.getElementById("importFile").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  store = JSON.parse(await f.text());
+  curMonth = Object.keys(store).sort().pop();
+  saveStore();
+  render();
+});
+
+async function initStore() {
+  try {
+    const res = await fetch("./data/termometro-historico.json", { cache: "no-store" });
+    if (res.ok) {
+      const remote = await res.json();
+      if (remote && Object.keys(remote).length) {
+        store = remote;
+        saveStore();
+      }
+    }
+  } catch {
+    // Si abres index.html en local con file://, usa localStorage o SEED
+  }
+  curMonth = Object.keys(store).sort().pop();
+  render();
+}
+initStore();
+</script>
+</body>
+</html>
